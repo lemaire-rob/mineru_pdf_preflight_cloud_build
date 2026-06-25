@@ -1,0 +1,46 @@
+name: Build Windows EXE
+
+# This workflow builds a Windows executable of the MinerU PDF Preflight
+# application using PyInstaller. It runs on GitHub's Windows hosted
+# runner and can be triggered manually from the Actions tab using
+# the `workflow_dispatch` event. After building, the resulting
+# executable is zipped and uploaded as an artifact.
+
+on:
+  # Allow the workflow to be triggered manually via the Actions tab.
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build executable
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name MinerU_PDF_Preflight app.py
+
+      - name: Create zip archive
+        # Use PowerShell's Compress-Archive to zip the compiled EXE
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path artifact
+          Compress-Archive -Path dist\MinerU_PDF_Preflight.exe -DestinationPath artifact\MinerU_PDF_Preflight.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MinerU_PDF_Preflight
+          path: artifact/MinerU_PDF_Preflight.zip
