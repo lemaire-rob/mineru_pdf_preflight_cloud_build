@@ -1,26 +1,43 @@
 name: Build Windows EXE
 
-# This workflow builds a Windows executable of the MinerU PDF Preflight
-# application using PyInstaller. It runs on GitHub's Windows hosted
-# runner and can be triggered manually from the Actions tab using
-# the `workflow_dispatch` event. After building, the resulting
-# executable is zipped and uploaded as an artifact.
-
 on:
-  # Allow the workflow to be triggered manually via the Actions tab.
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
+      - name: Normalize source layout
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path src | Out-Null
+
+          foreach ($f in @("config.py", "gui.py", "pdf_processor.py", "pdf_rules.py", "utils.py")) {
+            if (Test-Path $f) {
+              Move-Item -Force $f "src\$f"
+            }
+          }
+
+          if (Test-Path "__init__.py") {
+            Move-Item -Force "__init__.py" "src\__init__.py"
+          } elseif (!(Test-Path "src\__init__.py")) {
+            New-Item -ItemType File -Force -Path "src\__init__.py" | Out-Null
+          }
+
+          if (!(Test-Path "app.py")) { throw "app.py not found" }
+          if (!(Test-Path "requirements.txt")) { throw "requirements.txt not found" }
+          if (!(Test-Path "src\gui.py")) { throw "src\gui.py not found after normalization" }
+
+          Get-ChildItem -Recurse
 
       - name: Install dependencies
         run: |
@@ -29,18 +46,20 @@ jobs:
           pip install pyinstaller
 
       - name: Build executable
+        shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name MinerU_PDF_Preflight app.py
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name MinerU_PDF_Preflight app.py
+          if (!(Test-Path "dist\MinerU_PDF_Preflight.exe")) {
+            throw "dist\MinerU_PDF_Preflight.exe was not generated"
+          }
 
-      - name: Create zip archive
-        # Use PowerShell's Compress-Archive to zip the compiled EXE
-        shell: powershell
+      - name: Zip executable
+        shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path artifact
-          Compress-Archive -Path dist\MinerU_PDF_Preflight.exe -DestinationPath artifact\MinerU_PDF_Preflight.zip
+          Compress-Archive -Force -Path "dist\MinerU_PDF_Preflight.exe" -DestinationPath "MinerU_PDF_Preflight_Windows_EXE.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MinerU_PDF_Preflight
-          path: artifact/MinerU_PDF_Preflight.zip
+          name: MinerU_PDF_Preflight_Windows_EXE
+          path: MinerU_PDF_Preflight_Windows_EXE.zip
